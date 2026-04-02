@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Audio Only Game</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #111;
+    color: #eee;
+    font-family: monospace;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    text-align: center;
+  }
+  #play-btn {
+    font-size: 3rem;
+    background: none;
+    border: 2px solid #555;
+    border-radius: 50%;
+    width: 120px;
+    height: 120px;
+    color: #eee;
+    cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  #play-btn:hover {
+    border-color: #eee;
+  }
+  #play-btn.hidden {
+    display: none;
+  }
+</style>
+</head>
+<body>
+<button id="play-btn">&#9654;</button>
+<script>
+(function () {
+  const SAMPLE_RATE = 44100;
+  let audioCtx = null;
+  let started = false;
+  let running = false;
+
+  // Game state
+  let px, py, vx, vy, s1, s2, lastT, ready;
+
+  function initAudio() {
+    if (audioCtx) return;
+    audioCtx = new AudioContext({ sampleRate: SAMPLE_RATE });
+  }
+
+  // -- Audio helpers --
+
+  function synth(frequency, duration, volume, pan) {
+    if (volume === undefined) volume = 0.3;
+    if (pan === undefined) pan = 0.0;
+
+    const len = Math.floor(SAMPLE_RATE * duration);
+    const buffer = audioCtx.createBuffer(2, len, SAMPLE_RATE);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    const fade = Math.floor(SAMPLE_RATE * 0.02);
+
+    const leftVol = volume * (1 - Math.max(0, pan));
+    const rightVol = volume * (1 + Math.min(0, pan));
+
+    for (let i = 0; i < len; i++) {
+      let sample = Math.sin(2 * Math.PI * frequency * i / SAMPLE_RATE);
+      // fade in/out
+      if (i < fade) sample *= i / fade;
+      if (i >= len - fade) sample *= (len - i) / fade;
+      left[i] = sample * leftVol;
+      right[i] = sample * rightVol;
+    }
+    return buffer;
+  }
+
+  function queueBuffer(buffer, when) {
+    if (!when) when = audioCtx.currentTime;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(audioCtx.destination);
+    src.start(when);
+    return when + buffer.duration;
+  }
+
+  function toneA(x, y) {
+    const freq = 200 + y * 600;
+    queueBuffer(synth(freq, 0.08, 0.4, x));
+  }
+
+  function toneB() {
+    const dur = 0.1;
+    const len = Math.floor(SAMPLE_RATE * dur);
+    const buffer = audioCtx.createBuffer(2, len, SAMPLE_RATE);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    for (let i = 0; i < len; i++) {
+      const t = i / SAMPLE_RATE;
+      let wave = Math.sin(2 * Math.PI * 600 * t) + 0.5 * Math.sin(2 * Math.PI * 900 * t);
+      wave *= 1 - i / len;
+      left[i] = wave * 0.3;
+      right[i] = wave * 0.3;
+    }
+    queueBuffer(buffer);
+  }
+
+  function toneC() {
+    const dur = 0.3;
+    const len = Math.floor(SAMPLE_RATE * dur);
+    const buffer = audioCtx.createBuffer(2, len, SAMPLE_RATE);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    for (let i = 0; i < len; i++) {
+      const t = i / SAMPLE_RATE;
+      let wave = Math.sin(2 * Math.PI * 150 * t);
+      wave *= 1 - i / len;
+      left[i] = wave * 0.4;
+      right[i] = wave * 0.4;
+    }
+    queueBuffer(buffer);
+  }
+
+  function toneD() {
+    const dur = 0.15;
+    const len = Math.floor(SAMPLE_RATE * dur);
+    const buffer = audioCtx.createBuffer(2, len, SAMPLE_RATE);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    for (let i = 0; i < len; i++) {
+      const t = i / SAMPLE_RATE;
+      let wave = Math.sin(2 * Math.PI * 200 * t) + 0.3 * Math.sin(2 * Math.PI * 250 * t);
+      wave *= 1 - i / len;
+      left[i] = wave * 0.3;
+      right[i] = wave * 0.3;
+    }
+    queueBuffer(buffer);
+  }
+
+  function toneE() {
+    const dur = 0.25;
+    const len = Math.floor(SAMPLE_RATE * dur);
+    const buffer = audioCtx.createBuffer(2, len, SAMPLE_RATE);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    let phase = 0;
+    for (let i = 0; i < len; i++) {
+      const freq = 300 - (200 * i / len);
+      phase += 2 * Math.PI * freq / SAMPLE_RATE;
+      let wave = Math.sin(phase);
+      wave *= 1 - i / len;
+      left[i] = wave * 0.35;
+      right[i] = wave * 0.35;
+    }
+    queueBuffer(buffer);
+  }
+
+  function melodyA() {
+    const notes = [440, 554, 659];
+    const noteDur = 0.1;
+    const totalLen = Math.floor(SAMPLE_RATE * noteDur * notes.length);
+    const buffer = audioCtx.createBuffer(2, totalLen, SAMPLE_RATE);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    let offset = 0;
+    for (const freq of notes) {
+      const noteLen = Math.floor(SAMPLE_RATE * noteDur);
+      for (let i = 0; i < noteLen; i++) {
+        const t = i / SAMPLE_RATE;
+        let wave = Math.sin(2 * Math.PI * freq * t);
+        wave *= 1 - i / noteLen;
+        left[offset + i] = wave * 0.3;
+        right[offset + i] = wave * 0.3;
+      }
+      offset += noteLen;
+    }
+    return queueBuffer(buffer);
+  }
+
+  function melodyB() {
+    const notes = [523, 659, 784, 1047];
+    const noteDur = 0.15;
+    const totalLen = Math.floor(SAMPLE_RATE * noteDur * notes.length);
+    const buffer = audioCtx.createBuffer(2, totalLen, SAMPLE_RATE);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    let offset = 0;
+    for (const freq of notes) {
+      const noteLen = Math.floor(SAMPLE_RATE * noteDur);
+      for (let i = 0; i < noteLen; i++) {
+        const t = i / SAMPLE_RATE;
+        let wave = Math.sin(2 * Math.PI * freq * t) + 0.3 * Math.sin(2 * Math.PI * freq * 2 * t);
+        wave *= 1 - 0.7 * i / noteLen;
+        left[offset + i] = wave * 0.35;
+        right[offset + i] = wave * 0.35;
+      }
+      offset += noteLen;
+    }
+    return queueBuffer(buffer);
+  }
+
+  function melodyC() {
+    const notes = [392, 349, 294, 220];
+    const noteDur = 0.2;
+    const totalLen = Math.floor(SAMPLE_RATE * noteDur * notes.length);
+    const buffer = audioCtx.createBuffer(2, totalLen, SAMPLE_RATE);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    let offset = 0;
+    for (const freq of notes) {
+      const noteLen = Math.floor(SAMPLE_RATE * noteDur);
+      for (let i = 0; i < noteLen; i++) {
+        const t = i / SAMPLE_RATE;
+        let wave = Math.sin(2 * Math.PI * freq * t);
+        wave *= 1 - i / noteLen;
+        left[offset + i] = wave * 0.35;
+        right[offset + i] = wave * 0.35;
+      }
+      offset += noteLen;
+    }
+    return queueBuffer(buffer);
+  }
+
+  // -- Game logic --
+
+  function resetRound() {
+    px = 0.0;
+    py = 0.5;
+    vx = -0.012;
+    vy = 0.008;
+    ready = false;
+    lastT = performance.now() / 1000;
+  }
+
+  function resetGame() {
+    s1 = 0;
+    s2 = 0;
+    resetRound();
+    vy = 0.01;
+  }
+
+  let paused = false;
+  let pauseUntil = 0;
+
+  function gameLoop() {
+    if (!running) return;
+
+    const now = performance.now() / 1000;
+
+    if (paused) {
+      if (now < pauseUntil) {
+        requestAnimationFrame(gameLoop);
+        return;
+      }
+      paused = false;
+    }
+
+    px += vx;
+    py += vy;
+
+    if (py <= 0 || py >= 1) {
+      vy = -vy;
+      py = Math.max(0, Math.min(1, py));
+    }
+
+    if (px >= 0.85) {
+      ready = true;
+    }
+
+    if (px >= 1.0) {
+      if (ready) {
+        toneC();
+        setTimeout(toneE, 350);
+        s2 += 1;
+      }
+      px = 0.0;
+      vx = -Math.abs(vx);
+      ready = false;
+      paused = true;
+      pauseUntil = now + 0.5;
+    }
+
+    if (px <= -1.0) {
+      vx = Math.abs(vx);
+      vy = (Math.random() - 0.5) * 0.03;
+    }
+
+    const d = 1 - px;
+    const interval = 0.1 + d * 0.3;
+
+    if (now - lastT > interval) {
+      toneA(px, py);
+      lastT = now;
+    }
+
+    // Check win/lose
+    if (s1 >= 5 || s2 >= 5) {
+      if (s1 >= 5) {
+        melodyB();
+      } else {
+        melodyC();
+      }
+      paused = true;
+      pauseUntil = now + 3.0;
+      resetGame();
+      // Play melody_a after pause
+      setTimeout(function () {
+        melodyA();
+      }, 3000);
+      paused = true;
+      pauseUntil = now + 4.5;
+    }
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  function onAction() {
+    if (paused) return;
+    if (ready) {
+      toneB();
+      s1 += 1;
+      vx = -Math.abs(vx);
+      ready = false;
+      vx *= 1.05;
+    } else {
+      toneD();
+    }
+  }
+
+  // -- Input --
+
+  function startGame() {
+    if (started) return;
+    started = true;
+    document.getElementById('play-btn').classList.add('hidden');
+    initAudio();
+    resetGame();
+    melodyA();
+    paused = true;
+    pauseUntil = performance.now() / 1000 + 1.5;
+    running = true;
+    requestAnimationFrame(gameLoop);
+  }
+
+  document.getElementById('play-btn').addEventListener('click', startGame);
+
+  document.addEventListener('keydown', function (e) {
+    if (e.repeat) return;
+
+    if (!started) {
+      startGame();
+      return;
+    }
+
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowDown'
+        || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      e.preventDefault();
+      onAction();
+    }
+  });
+
+  document.addEventListener('mousedown', function () {
+    if (!started) return;
+    onAction();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,16 +1,18 @@
 # Audio only game
 
-## Setup
+Close your eyes and play.
+
+## Live
+
+https://rickvanderwolk.github.io/audio-only-game/
+
+## Gamepad variant
+
+Requires a gamepad and Python.
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-```
-
-## Run
-
-```bash
-source venv/bin/activate
 python game.py
 ```

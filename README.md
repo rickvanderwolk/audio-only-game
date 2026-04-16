@@ -4,7 +4,7 @@ A video game without video.
 
 ## Live (online)
 
-https://rickvanderwolk.github.io/audio-only-game/
+https://rickvanderwolk.github.io/no-video-game/
 
 ## Gamepad variant (local)
 

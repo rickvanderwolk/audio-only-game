@@ -1,12 +1,12 @@
-# Audio only game
+# No video game
 
-Close your eyes and play.
+A video game without video.
 
-## Live
+## Live (online)
 
 https://rickvanderwolk.github.io/audio-only-game/
 
-## Gamepad variant
+## Gamepad variant (local)
 
 Requires a gamepad and Python.
 

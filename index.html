@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Audio Only Game</title>
+<title>no video game</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -44,15 +44,12 @@
   let started = false;
   let running = false;
 
-  // Game state
-  let px, py, vx, vy, s1, s2, lastT, ready;
+  let px, py, vx, vy, s1, s2, lastT, ready, lockUntil;
 
-  function initAudio() {
+  function init() {
     if (audioCtx) return;
     audioCtx = new AudioContext({ sampleRate: SAMPLE_RATE });
   }
-
-  // -- Audio helpers --
 
   function synth(frequency, duration, volume, pan) {
     if (volume === undefined) volume = 0.3;
@@ -69,7 +66,6 @@
 
     for (let i = 0; i < len; i++) {
       let sample = Math.sin(2 * Math.PI * frequency * i / SAMPLE_RATE);
-      // fade in/out
       if (i < fade) sample *= i / fade;
       if (i >= len - fade) sample *= (len - i) / fade;
       left[i] = sample * leftVol;
@@ -158,6 +154,25 @@
     queueBuffer(buffer);
   }
 
+  function toneF() {
+    const dur = 0.18;
+    const len = Math.floor(SAMPLE_RATE * dur);
+    const buffer = audioCtx.createBuffer(2, len, SAMPLE_RATE);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      const noise = Math.random() * 2 - 1;
+      last = last * 0.85 + noise * 0.15;
+      const env = Math.sin(Math.PI * t);
+      const wave = last * env * 0.5;
+      left[i] = wave;
+      right[i] = wave;
+    }
+    queueBuffer(buffer);
+  }
+
   function melodyA() {
     const notes = [440, 554, 659];
     const noteDur = 0.1;
@@ -224,35 +239,34 @@
     return queueBuffer(buffer);
   }
 
-  // -- Game logic --
-
-  function resetRound() {
+  function seed() {
     px = 0.0;
     py = 0.5;
     vx = -0.012;
     vy = 0.008;
     ready = false;
+    lockUntil = 0;
     lastT = performance.now() / 1000;
   }
 
-  function resetGame() {
+  function reset() {
     s1 = 0;
     s2 = 0;
-    resetRound();
+    seed();
     vy = 0.01;
   }
 
   let paused = false;
   let pauseUntil = 0;
 
-  function gameLoop() {
+  function loop() {
     if (!running) return;
 
     const now = performance.now() / 1000;
 
     if (paused) {
       if (now < pauseUntil) {
-        requestAnimationFrame(gameLoop);
+        requestAnimationFrame(loop);
         return;
       }
       paused = false;
@@ -296,7 +310,6 @@
       lastT = now;
     }
 
-    // Check win/lose
     if (s1 >= 5 || s2 >= 5) {
       if (s1 >= 5) {
         melodyB();
@@ -305,8 +318,7 @@
       }
       paused = true;
       pauseUntil = now + 3.0;
-      resetGame();
-      // Play melody_a after pause
+      reset();
       setTimeout(function () {
         melodyA();
       }, 3000);
@@ -314,11 +326,14 @@
       pauseUntil = now + 4.5;
     }
 
-    requestAnimationFrame(gameLoop);
+    requestAnimationFrame(loop);
   }
 
-  function onAction() {
+  function act() {
     if (paused) return;
+    const now = performance.now() / 1000;
+    if (now < lockUntil) return;
+    lockUntil = now + 0.45;
     if (ready) {
       toneB();
       s1 += 1;
@@ -326,45 +341,43 @@
       ready = false;
       vx *= 1.05;
     } else {
-      toneD();
+      toneF();
     }
   }
 
-  // -- Input --
-
-  function startGame() {
+  function start() {
     if (started) return;
     started = true;
     document.getElementById('play-btn').classList.add('hidden');
-    initAudio();
-    resetGame();
+    init();
+    reset();
     melodyA();
     paused = true;
     pauseUntil = performance.now() / 1000 + 1.5;
     running = true;
-    requestAnimationFrame(gameLoop);
+    requestAnimationFrame(loop);
   }
 
-  document.getElementById('play-btn').addEventListener('click', startGame);
+  document.getElementById('play-btn').addEventListener('click', start);
 
   document.addEventListener('keydown', function (e) {
     if (e.repeat) return;
 
     if (!started) {
-      startGame();
+      start();
       return;
     }
 
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowDown'
         || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
       e.preventDefault();
-      onAction();
+      act();
     }
   });
 
   document.addEventListener('mousedown', function () {
     if (!started) return;
-    onAction();
+    act();
   });
 })();
 </script>

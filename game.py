@@ -107,6 +107,21 @@ def tone_e():
     queue(stereo.astype(np.float32))
 
 
+def tone_f():
+    duration = 0.18
+    n = int(SAMPLE_RATE * duration)
+    noise = np.random.uniform(-1, 1, n)
+    filtered = np.empty(n)
+    last = 0.0
+    for i in range(n):
+        last = last * 0.85 + noise[i] * 0.15
+        filtered[i] = last
+    env = np.sin(math.pi * np.linspace(0, 1, n, False))
+    wave = filtered * env * 0.5
+    stereo = np.column_stack([wave, wave])
+    queue(stereo.astype(np.float32))
+
+
 def melody_a():
     notes = [440, 554, 659]
     data = []
@@ -175,6 +190,7 @@ def main():
 
     last_t = time.time()
     ready = False
+    lock_until = 0.0
     clock = pygame.time.Clock()
 
     running = True
@@ -216,6 +232,9 @@ def main():
 
             for event in pygame.event.get():
                 if event.type == pygame.JOYBUTTONDOWN:
+                    if now < lock_until:
+                        continue
+                    lock_until = now + 0.45
                     if ready:
                         tone_b()
                         s1 += 1
@@ -223,7 +242,7 @@ def main():
                         ready = False
                         vx *= 1.05
                     else:
-                        tone_d()
+                        tone_f()
 
                 elif event.type == pygame.QUIT:
                     running = False
@@ -241,6 +260,7 @@ def main():
                 vx = -0.012
                 vy = 0.01
                 ready = False
+                lock_until = 0.0
                 melody_a()
                 time.sleep(1.0)
 
